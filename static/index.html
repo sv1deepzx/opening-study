@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opening Study</title>
+<link rel="stylesheet" href="/static/vendor/chessground.base.css">
+<link rel="stylesheet" href="/static/vendor/chessground.brown.css">
+<link rel="stylesheet" href="/static/vendor/chessground.cburnett.css">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Opening Study</div>
+  <select id="rep-select" aria-label="Repertoire"></select>
+  <button id="btn-new" class="ghost">+ New</button>
+  <button id="btn-settings" class="ghost">Settings</button>
+  <span class="engine">
+    <button id="btn-evals" class="ghost toggle" aria-pressed="false" title="Show Stockfish evals in the tree and under the board (v)">Evals</button>
+    <button id="btn-analyse" class="ghost" title="Run Stockfish over every position in this repertoire">Analyse</button>
+    <span id="engine-chip" class="engine-chip hidden"></span>
+  </span>
+  <div class="spacer"></div>
+  <div id="legend" class="legend"></div>
+</header>
+
+<div id="bar" class="bar"></div>
+
+<main id="empty" class="empty hidden">
+  <h1>Load an opening to start</h1>
+  <p>Load a PGN with all your variations. The whole repertoire is shown as one tree, and each move is coloured by how well you know it.</p>
+  <button id="btn-new-2" class="primary">Load a PGN</button>
+</main>
+
+<main id="app" class="stage hidden">
+  <section id="tree" class="tree" tabindex="0"></section>
+  <div id="dock-resizer" class="dock-resizer" role="separator" aria-orientation="vertical" aria-label="Resize board"
+    tabindex="0" title="Drag to resize the board (double-click to reset)"></div>
+  <aside class="dock">
+    <div class="board-wrap"><div id="board" class="cg-wrap"></div></div>
+    <div class="nav">
+      <button data-nav="start" title="Start (Home)">⏮</button>
+      <button data-nav="back" title="Back (←)">◀</button>
+      <button data-nav="fwd" title="Forward (→)">▶</button>
+      <button data-nav="end" title="End of line (End)">⏭</button>
+      <button data-nav="flip" title="Flip board (f)">⇅</button>
+      <button id="btn-name" class="ghost" title="Name this position, e.g. &quot;Open Sicilian&quot; (n)">Name</button>
+      <button id="btn-delete" class="danger-ghost" title="Delete this move and everything after it (Del)">Delete</button>
+    </div>
+    <div id="evalbox" class="evalbox hidden"></div>
+    <div id="line" class="line"></div>
+    <div id="notes" class="notes hidden">
+      <div class="tag-row">
+        <span id="note-tags" class="tags"></span>
+        <input id="tag-input" list="tag-list" placeholder="+ tag" autocomplete="off" aria-label="Add a tag (t)"
+          title="Type a new tag or pick an existing one; Enter adds it (t)">
+        <datalist id="tag-list"></datalist>
+      </div>
+      <textarea id="note-comment" rows="3" placeholder="Comment on this move… (m)" aria-label="Comment"></textarea>
+      <span id="note-status" class="muted small"></span>
+    </div>
+    <p class="keys muted"><span class="kbd">←</span><span class="kbd">→</span> back / forward · <span class="kbd">↑</span><span class="kbd">↓</span> other moves · <span class="kbd">Del</span> delete · <span class="kbd">f</span> flip · <span class="kbd">s</span> test only this line · <span class="kbd">a</span> add / remove line · right-click for more · <span class="kbd">c</span> collapse / expand · <span class="kbd">e</span> expand entire line · <span class="kbd">⇧C</span> all · <span class="kbd">v</span> evals · <span class="kbd">n</span> name · <span class="kbd">t</span> tag · <span class="kbd">m</span> comment</p>
+  </aside>
+</main>
+
+<dialog id="dlg-new">
+  <form method="dialog" id="form-new">
+    <h2>New repertoire</h2>
+    <label>PGN file <input type="file" id="new-file" accept=".pgn,.txt"></label>
+    <label>…or paste PGN <textarea id="new-pgn" rows="6" placeholder="1. e4 c5 2. Nf3 (2. c3 Nf6) 2... Nc6 *"></textarea></label>
+    <div class="row">
+      <label class="grow">Name <input id="new-name" required maxlength="120"></label>
+      <label>I play <select id="new-orient"><option value="white">White</option><option value="black">Black</option></select></label>
+    </div>
+    <p class="muted small">All games and variations in the file are merged into one tree. Null moves (--) are skipped.</p>
+    <p id="new-err" class="err"></p>
+    <div class="actions">
+      <button value="cancel" formnovalidate class="ghost">Cancel</button>
+      <button value="ok" class="primary">Create</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-settings">
+  <form method="dialog" id="form-settings">
+    <h2>Settings</h2>
+    <div class="row">
+      <label class="grow">Name <input id="set-name" required maxlength="120"></label>
+      <label>I play <select id="set-orient"><option value="white">White</option><option value="black">Black</option></select></label>
+    </div>
+    <label class="row-inline">Engine depth
+      <select id="set-depth"><option value="18">18 (fast)</option><option value="22">22</option><option value="26">26</option><option value="30">30 (slow)</option></select>
+      <span class="muted small">Used by Analyse. Positions already analysed this deep are skipped.</span></label>
+    <div class="actions split">
+      <div>
+        <button type="button" id="set-reset" class="danger-ghost">Reset study colours</button>
+        <button type="button" id="set-delete" class="danger-ghost">Delete</button>
+      </div>
+      <div>
+        <button value="cancel" formnovalidate class="ghost">Cancel</button>
+        <button value="ok" class="primary">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-name">
+  <form method="dialog" id="form-name">
+    <h2>Name this position</h2>
+    <p class="muted small" id="name-move"></p>
+    <label>Name <input id="name-input" maxlength="80" placeholder="e.g. Open Sicilian" autocomplete="off"></label>
+    <p class="muted small">The name shows on this move, in the line under the board, and on any other move order that reaches the same position. Leave it empty to remove it.</p>
+    <div class="actions split">
+      <div><button type="button" id="name-remove" class="danger-ghost">Remove name</button></div>
+      <div>
+        <button value="cancel" formnovalidate class="ghost">Cancel</button>
+        <button value="ok" class="primary">Save</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-paste">
+  <form method="dialog" id="form-paste">
+    <h2>Submit a PGN</h2>
+    <p class="muted small">Paste a tree you built elsewhere (e.g. exported from chesstree.com). It's scored the same way as a tree built here.</p>
+    <textarea id="paste-pgn" rows="8"></textarea>
+    <p id="paste-err" class="err"></p>
+    <div class="actions">
+      <button value="cancel" formnovalidate class="ghost">Cancel</button>
+      <button value="ok" class="primary">Submit</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="ctx" class="ctx hidden" role="menu"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
