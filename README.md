@@ -63,3 +63,44 @@ Tests: `.venv/bin/pip install -r requirements-dev.txt && .venv/bin/python -m pyt
 - Study state lives in `data/<id>.json`. An unfinished practice tree is kept in the browser,
   and is resumed when you reopen the page.
 - The board is [chessground](https://github.com/lichess-org/chessground) (GPL-3.0), vendored in `static/vendor/`.
+
+## Web version (no server): `web/`
+
+`web/` is the same app as a static site: everything runs in the browser, so it can be hosted for
+free and used on a phone. Nothing is sent anywhere; your data lives in the browser (IndexedDB).
+
+- **Chess logic:** [chessops](https://github.com/niklasf/chessops) (bundled in `web/vendor/chessops.js`)
+  instead of python-chess. `web/core.js` is a port of `opening_study/tree.py` and the scoring in
+  `server.py`; it produces identical trees (same SAN/UCI/FENs), so data carries over.
+- **The old API, locally:** `web/api.js` answers the same `/api/...` calls the UI made to the
+  Python server, so `web/app.js` is nearly the same as `static/app.js`.
+- **Storage and sync:** `web/store.js`. **Data → Export file** saves everything (repertoires,
+  progress, names, notes, evals) as one JSON file; **Import file** merges one in. Merging keeps
+  the newer record of each move, note and name, so importing in either direction never loses
+  study. Deleting a repertoire and "Reset study colours" carry over too. A dot on **Data** means
+  there are changes since your last export. On phones that support it, **Share…** sends the file
+  straight to another app.
+- **Engine:** Stockfish 19's lite single-threaded WebAssembly build in a Web Worker
+  (`web/vendor/stockfish/`). It needs no special server headers. It's weaker and slower than the
+  native binary, so the default depth is 16. Evals travel in the export file, so you can analyse
+  on a computer and just read them on the phone.
+- **Phone:** below 860px wide the board goes on top, then the line, the tree (its own scroll
+  box) and the notes. Press and hold a move for the menu that right-click opens on a computer.
+- **Offline / install:** a service worker caches the app, and the manifest makes it installable
+  (Add to Home Screen).
+
+**Move your current data over:** `.venv/bin/python tools/export_local_data.py` writes
+`data/opening-study-<date>.json` from the Python app's `data/` folder (nothing there changes).
+Open the web app and use **Data → Import file** (or *Import a backup file* on the start screen).
+
+**Run it locally:** `cd web && python3 -m http.server 8744`, then open http://127.0.0.1:8744.
+(It has to be served over HTTP; opening `index.html` as a file won't work.)
+
+**Deploy:** publish the `web/` folder as-is to any static host, for example
+Cloudflare Pages (build command: none, output directory: `web`), Netlify (publish directory:
+`web`) or GitHub Pages. The site ships empty: your repertoires come from your own export file.
+
+**Tests:** `node --test web/tests/` (Node 20+).
+
+**Licences:** chessops, chessground and stockfish.js are GPL-3.0 (see `web/vendor/`).
+
