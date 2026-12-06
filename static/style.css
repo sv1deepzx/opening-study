@@ -201,6 +201,35 @@ dialog .row .grow { flex: 1; min-width: 180px; }
 .actions.split { justify-content: space-between; flex-wrap: wrap; }
 .actions.split > div { display: flex; gap: 6px; }
 
+/* practice results popup */
+#dlg-result { width: min(460px, calc(100vw - 32px)); }
+#dlg-result h2 { margin: 0; font-size: 22px; }
+.res-test { margin: 0; }
+.res-score { display: flex; align-items: center; gap: 14px; }
+.res-pct { font-size: 40px; font-weight: 700; line-height: 1; min-width: 3.2ch; font-variant-numeric: tabular-nums; }
+.res-bar { flex: 1; display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
+.res-bar .ok { background: var(--ok-b); }
+.res-bar .miss { background: var(--rv-b); }
+.res-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.res-counts > div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.res-counts b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.res-counts span { font-size: 12px; color: var(--muted); }
+.res-counts .c-ok b { color: var(--ok-b); }
+.res-counts .c-miss b { color: var(--rv-b); }
+.res-counts .c-extra b { color: var(--x-b); }
+.res-counts .zero b { color: var(--muted); }
+#res-list-head { margin: 0; }
+.res-list { list-style: none; margin: 4px 0 0; padding: 0; max-height: 34vh; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.res-list li + li { border-top: 1px solid var(--border); }
+.res-list button { all: unset; box-sizing: border-box; width: 100%; padding: 8px 10px; cursor: pointer; display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+.res-list button:hover, .res-list button:focus-visible { background: var(--accent-soft); }
+.res-list .res-line { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.res-list .mv { font-weight: 600; white-space: nowrap; }
+.res-list .tag { font-size: 11px; padding: 1px 6px; border-radius: 8px; white-space: nowrap; }
+.res-list .tag.missing { background: var(--rv-w); color: var(--rv-w-t); }
+.res-list .tag.extra { background: var(--x-w); color: var(--x-w-t); }
+.res-perfect .res-pct { color: var(--ok-b); }
+
 /* chessground coordinates inside the board corners */
 .cg-wrap coords.files { left: 0; bottom: 0; height: 14px; }
 .cg-wrap coords.files coord { text-align: right; padding-right: 3px; }

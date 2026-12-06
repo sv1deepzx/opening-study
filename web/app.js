@@ -108,8 +108,8 @@ function lineText(path, root = S.ref) {
   return out.join(' ');
 }
 // the end of a line is what identifies it: "… g6 5.Nc3 Bg7 6.Be3"
-function shortLine(path, plies = 4) {
-  const tokens = lineText(path).split(' ');   // one token per ply
+function shortLine(path, plies = 4, root = S.ref) {
+  const tokens = lineText(path, root).split(' ');   // one token per ply
   return tokens.length <= plies ? tokens.join(' ') : `… ${tokens.slice(-plies).join(' ')}`;
 }
 function setX(v) {
@@ -889,6 +889,56 @@ async function submit(pgn) {
   S.mode = 'results';
   renderBar();
   select(follow(S.result.tree, path));
+  showResult();
+}
+
+// The results popup: score, counts, and where the mistakes are (click one to go there).
+// A run of missed moves is listed once, at its first move, with how many follow it.
+function showResult() {
+  const r = S.result, root = r.tree;
+  const scored = r.correct + r.missing;
+  const pct = scored ? Math.round((100 * r.correct) / scored) : 0;
+  const perfect = r.passed || (r.missing === 0 && r.extra === 0 && r.correct > 0);
+  $('#res-test').innerHTML = testDesc();
+  $('#res-head').textContent = perfect ? 'Perfect run!' : pct >= 80 ? 'Nearly there' : pct >= 50 ? 'Getting there' : 'Keep at it';
+  $('#res-pct').textContent = `${pct}%`;
+  $('#form-result').classList.toggle('res-perfect', perfect);
+  const [ok, miss] = $('#res-bar').children;
+  ok.style.width = `${scored ? (100 * r.correct) / scored : 0}%`;
+  miss.style.width = `${scored ? (100 * r.missing) / scored : 0}%`;
+  for (const [id, n] of [['ok', r.correct], ['miss', r.missing], ['extra', r.extra]]) {
+    $(`#res-${id}`).textContent = n;
+    $(`#res-${id}`).parentElement.classList.toggle('zero', n === 0);
+  }
+  const items = [];
+  const count = (n) => 1 + n.children.reduce((a, c) => a + (c.status === n.status ? count(c) : 0), 0);
+  (function walk(n) {
+    for (const c of n.children) {
+      if ((c.status === 'missing' || c.status === 'extra') && c.parent?.status !== c.status) items.push({ node: c, more: count(c) - 1 });
+      walk(c);
+    }
+  })(root);
+  const SHOW = 40;
+  $('#res-list-wrap').hidden = !items.length;
+  $('#res-list-head').textContent = items.length
+    ? `Where it went wrong${items.length > SHOW ? ` (first ${SHOW} of ${items.length})` : ''} — tap one to see it:`
+    : '';
+  $('#res-list').innerHTML = items.slice(0, SHOW).map(({ node: n, more }, i) => {
+    const path = pathOf(n);
+    const before = path.length > 1 ? shortLine(path.slice(0, -1), 4, root) : 'start';
+    const mv = n.color === 'w' ? `${n.move_no}.${n.san}` : `${n.move_no}…${n.san}`;
+    const what = n.status === 'missing' ? `missed${more ? ` +${more} after` : ''}` : `not in repertoire${more ? ` +${more}` : ''}`;
+    return `<li><button type="button" data-i="${i}"><span class="mv">${esc(mv)}</span>
+      <span class="res-line">after ${esc(before)}</span><span class="tag ${n.status}">${what}</span></button></li>`;
+  }).join('');
+  $('#res-list').onclick = (e) => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    $('#dlg-result').close();
+    select(items[Number(b.dataset.i)].node);
+  };
+  $('#res-again').onclick = () => { $('#dlg-result').close(); startPractice(); };
+  $('#dlg-result').showModal();
 }
 
 async function openRep(id) {
