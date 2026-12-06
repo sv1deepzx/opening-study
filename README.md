@@ -100,7 +100,7 @@ Open the web app and use **Data → Import file** (or *Import a backup file* on 
 Cloudflare Pages (build command: none, output directory: `web`), Netlify (publish directory:
 `web`) or GitHub Pages. The site ships empty: your repertoires come from your own export file.
 
-**Tests:** `node --test web/tests/` (Node 20+).
+**Tests:** `node --test web/tests/app.test.mjs` (Node 20+).
 
 **Licences:** chessops, chessground and stockfish.js are GPL-3.0 (see `web/vendor/`).
 
