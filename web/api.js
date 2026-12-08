@@ -6,12 +6,17 @@ import { Store, indexedDbBackend, memoryBackend } from './store.js';
 import { Job } from './engine.js';
 
 export let store = null;
+export let storageError = null;   // why the device's storage couldn't be opened, if it couldn't
 let job = null;
 
 export async function init({ backend } = {}) {
   let b = backend;
+  storageError = null;
   if (!b) {
-    try { b = await indexedDbBackend(); } catch { b = memoryBackend(); }   // private mode etc.
+    try { b = await indexedDbBackend(); } catch (e) {
+      storageError = e?.message || String(e);   // shown to the user: their data may still be there
+      b = memoryBackend();
+    }
   }
   store = new Store(b);
   await store.load();

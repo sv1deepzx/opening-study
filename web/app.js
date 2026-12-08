@@ -1,5 +1,5 @@
 import { Chessground } from './vendor/chessground.min.js';
-import { api as localApi, init, store } from './api.js';
+import { api as localApi, init, store, storageError } from './api.js';
 
 // ------------------------------------------------------------------ helpers
 const $ = (s) => document.querySelector(s);
@@ -966,7 +966,38 @@ async function openRep(id) {
 
 async function refreshReps() {
   S.reps = await api('/api/repertoires');
+  if (store.b.kind === 'indexeddb') local.set('os:seen', { reps: S.reps.length, at: Date.now() / 1000 });
   renderReps();
+}
+
+// Said plainly when saved data can't be read, instead of an empty app that looks like a
+// fresh install: either storage didn't open (the data is most likely still there), or it
+// opened empty although this device had repertoires before (the browser cleared it).
+function storageNotice(seen = local.get('os:seen')) {
+  const show = (head, body, { retry = false, imp = false } = {}) => {
+    $('#storage-head').textContent = head;
+    $('#storage-body').innerHTML = body;
+    $('#storage-retry').classList.toggle('hidden', !retry);
+    $('#storage-import').classList.toggle('hidden', !imp);
+    $('#dlg-storage').showModal();
+  };
+  $('#storage-retry').onclick = () => location.reload();
+  $('#storage-import').onclick = () => { $('#dlg-storage').close(); $('#data-import').click(); };
+  if (storageError) {
+    show("Couldn't open your saved data", `
+      <p>The phone didn't let the app open its storage this time${seen?.reps ? ` (it had <b>${seen.reps}</b> repertoire${seen.reps === 1 ? '' : 's'} ${ago(seen.at)})` : ''}.
+        This is usually temporary and <b>your data is most likely still there</b>.</p>
+      <p>Tap <b>Try again</b>. If that doesn't work, close the app completely (swipe it away) and open it again.
+        Don't import a file while this message shows: anything done now isn't saved.</p>
+      <p class="muted">Error: <code>${esc(storageError)}</code></p>`, { retry: true });
+    return;
+  }
+  if (!S.reps.length && seen?.reps) {
+    show('Your saved data is gone', `
+      <p>This device had <b>${seen.reps}</b> repertoire${seen.reps === 1 ? '' : 's'} ${ago(seen.at)}, but the app's storage is now empty.
+        The browser or phone cleared this app's data (for example to free up space, or when the site's data was cleared).</p>
+      <p>Import your most recent export to carry on.</p>`, { imp: true });
+  }
 }
 
 // ------------------------------------------------------------------ events
@@ -1311,6 +1342,11 @@ $('#data-share').addEventListener('click', async () => {
   renderDataStatus();
 });
 async function importFile(file) {
+  if (storageError) {   // it would only go into a temporary store and vanish on close
+    toast("Storage isn't open, so an import wouldn't be kept. Reopen the app first.");
+    storageNotice();
+    return;
+  }
   try {
     const stats = await store.importAll(JSON.parse(await file.text()));
     const parts = [stats.added && `${stats.added} added`, stats.merged && `${stats.merged} merged`,
@@ -1385,7 +1421,6 @@ setDock(local.get('os:dock') || DOCK_DEFAULT, false);
 // ------------------------------------------------------------------ boot
 (async function boot() {
   await init();
-  if (store.b.kind !== 'indexeddb') toast("This browser won't keep data: export before closing the page");
   updateSyncBadge();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline mode is optional */ });
@@ -1393,7 +1428,9 @@ setDock(local.get('os:dock') || DOCK_DEFAULT, false);
   S.evals = !!local.get('os:evals');
   $('#btn-evals').setAttribute('aria-pressed', String(S.evals));
   pollEngine();
+  const seen = local.get('os:seen');   // read before refreshReps records the new count
   await refreshReps();
+  storageNotice(seen);
   if (!S.reps.length) return;
   const last = local.get('os:rep');
   await openRep(S.reps.some((r) => r.id === last) ? last : S.reps[0].id);

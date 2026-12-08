@@ -193,6 +193,10 @@ dialog .row .grow { flex: 1; min-width: 180px; }
 .actions.split { justify-content: space-between; flex-wrap: wrap; }
 .actions.split > div { display: flex; gap: 6px; }
 
+/* storage problem / data gone popup */
+#storage-body p { margin: 0 0 8px; }
+#storage-body code { font-size: 12px; }
+
 /* practice results popup */
 #dlg-result { width: min(460px, calc(100vw - 32px)); }
 #dlg-result h2 { margin: 0; font-size: 22px; }

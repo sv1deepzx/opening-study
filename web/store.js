@@ -32,20 +32,64 @@ export function memoryBackend() {
   };
 }
 
-export async function indexedDbBackend() {
-  const db = await new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+// Opening the database can fail or stall for a moment, notably on iPhones when an installed
+// app wakes after a long sleep; a second try a little later usually works. So: a timeout on
+// each try, a few tries, and an error (never a silent empty store) if they all fail.
+function openDb(timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let late = false;
+    const timer = setTimeout(() => { late = true; reject(new Error('storage took too long to open')); }, timeoutMs);
+    let req;
+    try { req = indexedDB.open(DB_NAME, 1); } catch (e) { clearTimeout(timer); reject(e); return; }
     req.onupgradeneeded = () => { for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s); };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      if (late) { req.result.close(); return; }   // gave up on this try already
+      resolve(req.result);
+    };
+    req.onerror = () => { clearTimeout(timer); reject(req.error || new Error('storage failed to open')); };
+    req.onblocked = () => { /* another tab holds an old version; onsuccess follows when it closes */ };
   });
-  const run = (store, mode, fn) => new Promise((resolve, reject) => {
-    const tx = db.transaction(store, mode);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function openWithRetry({ tries = 4, timeoutMs = 3000 } = {}) {
+  let last;
+  for (let i = 0; i < tries; i++) {
+    if (i) await sleep(400 * i);
+    try { return await openDb(timeoutMs); } catch (e) { last = e; }
+  }
+  throw last;
+}
+
+export async function indexedDbBackend(opts) {
+  let db = null;
+  const connect = async () => {
+    db = await openWithRetry(opts);
+    // the system can close the connection while the app sleeps: reopen on next use
+    db.onclose = () => { db = null; };
+    db.onversionchange = () => { db?.close(); db = null; };
+    return db;
+  };
+  await connect();
+  const once = (store, mode, fn) => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);   // throws if the connection has gone
     const out = fn(tx.objectStore(store));
     tx.oncomplete = () => resolve(out && 'result' in out ? out.result : undefined);
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('storage transaction aborted'));
   });
+  // one retry on a fresh connection if the old one was lost
+  const run = async (store, mode, fn) => {
+    if (!db) await connect();
+    try {
+      return await once(store, mode, fn);
+    } catch (e) {
+      if (!/InvalidState|UnknownError|connection|closing/i.test(`${e?.name} ${e?.message}`)) throw e;
+      db = null;
+      await connect();
+      return once(store, mode, fn);
+    }
+  };
   // ask the browser not to evict our data under storage pressure (best effort)
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
   return {
@@ -54,9 +98,12 @@ export async function indexedDbBackend() {
     put: (store, key, value) => run(store, 'readwrite', (s) => { s.put(value, key); }),
     del: (store, key) => run(store, 'readwrite', (s) => { s.delete(key); }),
     async all(store) {
-      const [keys, values] = await Promise.all([
-        run(store, 'readonly', (s) => s.getAllKeys()), run(store, 'readonly', (s) => s.getAll())]);
-      return keys.map((k, i) => [k, values[i]]);
+      // keys and values in one transaction, so they can't disagree
+      return run(store, 'readonly', (s) => {
+        const out = { result: [] };
+        s.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { out.result.push([c.key, c.value]); c.continue(); } };
+        return out;
+      });
     },
     putMany: (store, entries) => run(store, 'readwrite', (s) => { for (const [k, v] of entries) s.put(v, k); }),
     clear: () => Promise.all(STORES.map((st) => run(st, 'readwrite', (s) => { s.clear(); }))),
