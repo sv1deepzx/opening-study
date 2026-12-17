@@ -1,5 +1,6 @@
 import { Chessground } from './vendor/chessground.min.js';
 import { api as localApi, init, store, storageError } from './api.js';
+import { isNative, saveToDocuments, shareFile, BACKUP_NAME, FOLDER } from './native.js';
 
 // ------------------------------------------------------------------ helpers
 const $ = (s) => document.querySelector(s);
@@ -14,9 +15,35 @@ const local = {
 // After a change, the Data button shows whether there's anything not yet exported.
 async function api(path, opts = {}) {
   const r = await localApi(path, opts);
-  if ((opts.method || (opts.body ? 'POST' : 'GET')) !== 'GET') updateSyncBadge();
+  if ((opts.method || (opts.body ? 'POST' : 'GET')) !== 'GET') { updateSyncBadge(); scheduleBackup(); }
   return r;
 }
+
+// Android app: a backup file in Documents/OpeningStudy, rewritten a few seconds after each
+// change and when the app goes to the background. It outlives the app, even an uninstall.
+let backupTimer = null;
+function scheduleBackup(delay = 4000) {
+  if (!isNative) return;
+  clearTimeout(backupTimer);
+  backupTimer = setTimeout(autoBackup, delay);
+}
+async function autoBackup() {
+  clearTimeout(backupTimer);
+  if (!isNative || storageError || !store || !store.list().length) return;
+  const last = local.get('os:backup');
+  const { changed_at = 0 } = await store.syncInfo();
+  if (last && last.at >= changed_at) return;   // nothing new since the last backup
+  try {
+    const at = Date.now() / 1000;
+    // keep rewriting the same file (after a reinstall that's a new one: see saveToDocuments)
+    const name = last?.path?.split('/').pop() || BACKUP_NAME;
+    const path = await saveToDocuments(name, JSON.stringify(await store.exportAll({ mark: false })));
+    local.set('os:backup', { at, path });
+  } catch (e) {
+    local.set('os:backup', { ...(last || {}), error: e.message || String(e), failed_at: Date.now() / 1000 });
+  }
+}
+if (isNative) document.addEventListener('visibilitychange', () => { if (document.hidden) autoBackup(); });
 
 let toastTimer;
 function toast(msg) {
@@ -1311,7 +1338,12 @@ async function renderDataStatus() {
   try { persisted = await navigator.storage?.persisted?.(); } catch { }
   $('#data-status').innerHTML = `<b>${n}</b> repertoire${n === 1 ? '' : 's'} on this device · last exported <b>${ago(m.exported_at)}</b>`
     + (m.dirty ? ` · <span class="warn">changes since then</span>` : n ? ' · nothing new since then' : '')
-    + (persisted === false ? `<br><span class="muted">The browser may clear this site's data if the device runs low on space, so export now and then.</span>` : '');
+    + (persisted === false && !isNative ? `<br><span class="muted">The browser may clear this site's data if the device runs low on space, so export now and then.</span>` : '');
+  if (isNative) {
+    const b = local.get('os:backup');
+    $('#data-status').innerHTML += `<br>Automatic backup: ${b?.at ? `<b>${ago(b.at)}</b> to <code>${esc(b.path)}</code>` : 'not yet'}`
+      + (b?.error && (b.failed_at || 0) > (b.at || 0) ? `<br><span class="warn">Last backup failed: ${esc(b.error)}</span>` : '');
+  }
 }
 const fileName = () => `opening-study-${new Date().toISOString().slice(0, 10)}.json`;
 async function exportFile() {
@@ -1321,11 +1353,20 @@ async function exportFile() {
 $('#btn-data').addEventListener('click', async () => {
   $('#data-msg').textContent = '';
   const probe = new File(['{}'], 'x.json', { type: 'application/json' });
-  $('#data-share').classList.toggle('hidden', !(navigator.canShare && navigator.canShare({ files: [probe] })));
+  $('#data-share').classList.toggle('hidden', !isNative && !(navigator.canShare && navigator.canShare({ files: [probe] })));
   await renderDataStatus();
   $('#dlg-data').showModal();
 });
 $('#data-export').addEventListener('click', async () => {
+  if (isNative) {
+    try {
+      const text = JSON.stringify(await store.exportAll());
+      const path = await saveToDocuments(fileName(), text);
+      $('#data-msg').textContent = `Saved to ${path} (${Math.max(1, Math.round(text.length / 1024))} KB).`;
+    } catch (e) { $('#data-msg').textContent = `Couldn't save: ${e.message}`; }
+    renderDataStatus();
+    return;
+  }
   const f = await exportFile();
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f), download: f.name });
   document.body.append(a); a.click(); a.remove();
@@ -1334,6 +1375,14 @@ $('#data-export').addEventListener('click', async () => {
   renderDataStatus();
 });
 $('#data-share').addEventListener('click', async () => {
+  if (isNative) {
+    try {
+      await shareFile(fileName(), JSON.stringify(await store.exportAll()));
+      $('#data-msg').textContent = 'Shared.';
+    } catch (e) { if (!/cancel/i.test(e.message)) $('#data-msg').textContent = `Couldn't share: ${e.message}`; }
+    renderDataStatus();
+    return;
+  }
   const f = await exportFile();
   try {
     await navigator.share({ files: [f], title: 'Opening Study data' });
@@ -1357,6 +1406,7 @@ async function importFile(file) {
     S.rep = S.rep && store.list().some((r) => r.id === S.rep.id) ? S.rep : null;
     await refreshReps();
     if (S.reps.length) await openRep(S.rep?.id || S.reps[0].id);
+    scheduleBackup(500);
     renderDataStatus();
   } catch (e) {
     const msg = e instanceof SyntaxError ? "That file isn't valid JSON." : e.message;
@@ -1422,7 +1472,10 @@ setDock(local.get('os:dock') || DOCK_DEFAULT, false);
 (async function boot() {
   await init();
   updateSyncBadge();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  if (isNative) {
+    $('#data-import').setAttribute('accept', '');   // Android's picker often doesn't know .json files
+    document.body.classList.add('native');
+  } else if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* offline mode is optional */ });
   }
   S.evals = !!local.get('os:evals');
@@ -1431,6 +1484,7 @@ setDock(local.get('os:dock') || DOCK_DEFAULT, false);
   const seen = local.get('os:seen');   // read before refreshReps records the new count
   await refreshReps();
   storageNotice(seen);
+  scheduleBackup(1500);   // Android app: catch up if something changed since the last backup
   if (!S.reps.length) return;
   const last = local.get('os:rep');
   await openRep(S.reps.some((r) => r.id === last) ? last : S.reps[0].id);

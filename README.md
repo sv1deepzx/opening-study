@@ -104,3 +104,25 @@ Cloudflare Pages (build command: none, output directory: `web`), Netlify (publis
 
 **Licences:** chessops, chessground and stockfish.js are GPL-3.0 (see `web/vendor/`).
 
+
+## Android app: `android/`
+
+The same `web/` files wrapped as an Android app with [Capacitor](https://capacitorjs.com). Data lives in the
+app's private storage (kept until the app is uninstalled, never cleared by the browser), and the app also writes
+`Documents/OpeningStudy/opening-study-autobackup.json` a few seconds after each change, which survives an
+uninstall. Export saves to `Documents/OpeningStudy/`, and Share opens Android's share sheet.
+
+**Install:** download the APK from the GitHub releases page on the phone and open it (allow "install unknown
+apps" for your browser once). Later versions install over it and keep the data.
+
+**Build** (JDK 21, Node 24+, Android SDK with `platforms;android-37` and `build-tools;37.0.0`):
+
+```
+npm install
+npx cap sync android                      # copies web/ into the Android project
+cd android && ./gradlew assembleRelease   # -> app/build/outputs/apk/release/app-release.apk
+```
+
+`android/local.properties` points at the SDK (`sdk.dir=...`). Release builds are signed with the key described in
+`~/.config/opening-study/keystore.properties` (not in the repo). Keep that key: Android only installs an update
+signed with the same key as the installed app. Without it the release APK is built unsigned.

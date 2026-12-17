@@ -1,9 +1,9 @@
 // Offline support: keep a copy of the app's files, serve them from the cache, and refresh
 // the cache in the background, so the next visit gets any update. Your data isn't here: it
 // lives in IndexedDB and is never sent anywhere.
-const CACHE = 'opening-study-v3';
+const CACHE = 'opening-study-v4';
 const FILES = [
-  './', 'index.html', 'app.js', 'api.js', 'core.js', 'store.js', 'engine.js', 'style.css', 'manifest.webmanifest',
+  './', 'index.html', 'app.js', 'api.js', 'core.js', 'store.js', 'engine.js', 'native.js', 'style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
   'vendor/chessground.min.js', 'vendor/chessops.js',
   'vendor/chessground.base.css', 'vendor/chessground.brown.css', 'vendor/chessground.cburnett.css',

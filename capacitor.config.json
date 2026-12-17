@@ -1,0 +1,8 @@
+{
+  "appId": "io.github.sv1deepzx.openingstudy",
+  "appName": "Opening Study",
+  "webDir": "web",
+  "android": {
+    "allowMixedContent": false
+  }
+}

@@ -41,7 +41,8 @@
     <button id="btn-new-2" class="primary">Load a PGN</button>
     <button id="btn-import-2">Import a backup file</button>
   </div>
-  <p class="muted small">Everything stays in this browser. Use <b>Data → Export</b> to back it up or move it to another device.</p>
+  <p class="muted small web-only">Everything stays in this browser. Use <b>Data → Export</b> to back it up or move it to another device.</p>
+  <p class="muted small native-only">Everything stays on this phone. If you had the app before, import the newest <b>opening-study-autobackup</b> file from <b>Documents/OpeningStudy</b> to restore it.</p>
 </main>
 
 <main id="app" class="stage hidden">
@@ -135,7 +136,10 @@
 <dialog id="dlg-data">
   <form method="dialog" id="form-data">
     <h2>Your data</h2>
-    <p class="muted small">Repertoires, progress, names, notes and evals are stored in this browser on this device only.
+    <p class="small native-only">The app keeps your data in its own storage on this phone until you uninstall it.
+      It also saves a backup a few seconds after each change, to <b>Documents/OpeningStudy/</b>
+      (<b>opening-study-autobackup….json</b>), which stays even if the app is removed: import the newest one to restore. To move your data to another device, use Export or Share.</p>
+    <p class="muted small web-only">Repertoires, progress, names, notes and evals are stored in this browser on this device only.
       To use them on another device or keep a backup, export a file and import it there. Importing <b>merges</b>:
       for each move the most recent result wins, so nothing studied on either device is lost.</p>
     <p id="data-status" class="small"></p>

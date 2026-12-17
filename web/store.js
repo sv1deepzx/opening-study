@@ -222,16 +222,18 @@ export class Store {
   }
   async syncInfo() { return (await this.b.get('meta', 'sync')) || {}; }
 
-  /** Everything, as one object for a JSON file. */
-  async exportAll() {
+  /** Everything, as one object for a JSON file. `mark` records it as exported (the Data dot). */
+  async exportAll({ mark = true } = {}) {
     const evals = Object.fromEntries(await this.b.all('evals'));
     const out = {
       format: FORMAT, version: VERSION, exported_at: now(),
       repertoires: [...this.cache.values()], evals,
     };
-    const m = await this.syncInfo();
-    m.exported_at = out.exported_at;
-    await this.b.put('meta', 'sync', m);
+    if (mark) {
+      const m = await this.syncInfo();
+      m.exported_at = out.exported_at;
+      await this.b.put('meta', 'sync', m);
+    }
     return out;
   }
 

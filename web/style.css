@@ -193,6 +193,11 @@ dialog .row .grow { flex: 1; min-width: 180px; }
 .actions.split { justify-content: space-between; flex-wrap: wrap; }
 .actions.split > div { display: flex; gap: 6px; }
 
+/* parts shown only in the Android app, or only in a browser */
+.native-only { display: none; }
+body.native .native-only { display: block; }
+body.native .web-only { display: none; }
+
 /* storage problem / data gone popup */
 #storage-body p { margin: 0 0 8px; }
 #storage-body code { font-size: 12px; }
