@@ -43,7 +43,6 @@ async function autoBackup() {
     local.set('os:backup', { ...(last || {}), error: e.message || String(e), failed_at: Date.now() / 1000 });
   }
 }
-if (isNative) document.addEventListener('visibilitychange', () => { if (document.hidden) autoBackup(); });
 
 let toastTimer;
 function toast(msg) {
@@ -377,6 +376,7 @@ async function onBoardMove(orig, dest) {
 // ------------------------------------------------------------------ navigation
 function select(node, { scroll = true } = {}) {
   if (!node) return;
+  if (node !== S.cur && $('#tag-input').value.trim()) commitTagInput();   // a half-typed tag belongs to the old move
   reveal(node);
   S.cur = node;
   renderBoard();
@@ -668,15 +668,31 @@ function flushNote() {
   notePending = null;
   saveNote(node, { comment });
 }
-async function addTag(raw) {
-  const t = raw.replace(/,/g, ' ').split(/\s+/).join(' ').trim();
-  const n = S.cur, tags = n.note?.tags || [];
-  if (!t || tags.some((x) => x.toLowerCase() === t.toLowerCase())) return;
-  // reuse an existing tag's spelling
-  const known = Object.keys(S.rep.tags || {}).find((x) => x.toLowerCase() === t.toLowerCase());
-  flushNote();
-  await saveNote(n, { comment: $('#note-comment').value, tags: [...tags, known || t] });
-  if (n === S.cur) renderNotes();
+// add one or more tags (comma-separated) to the selected move; calls are queued so quick adds don't race
+let tagQueue = Promise.resolve();
+function addTag(raw) {
+  const n = S.cur;
+  const wanted = String(raw).split(',').map((t) => t.split(/\s+/).join(' ').trim()).filter(Boolean);
+  if (!wanted.length || !n?.parent) return tagQueue;
+  return (tagQueue = tagQueue.then(async () => {
+    const tags = [...(n.note?.tags || [])];
+    for (const t of wanted) {
+      if (tags.some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+      // reuse an existing tag's spelling
+      tags.push(Object.keys(S.rep.tags || {}).find((x) => x.toLowerCase() === t.toLowerCase()) || t);
+    }
+    if (tags.length === (n.note?.tags || []).length) return;
+    flushNote();
+    await saveNote(n, { comment: n === S.cur ? $('#note-comment').value : n.note?.comment || '', tags });
+    if (n === S.cur) renderNotes();
+  }).catch((err) => toast(`Tag not saved: ${err.message}`)));
+}
+// whatever is typed in the tag box becomes a tag (Enter, Done, comma, Add, or leaving the box)
+function commitTagInput() {
+  const inp = $('#tag-input'), v = inp.value;
+  inp.value = '';
+  $('#tag-add').hidden = true;
+  return addTag(v);
 }
 async function removeTag(i) {
   const n = S.cur, tags = [...(n.note?.tags || [])];
@@ -1275,17 +1291,35 @@ $('#tag-input').addEventListener('keydown', (e) => {
   const inp = e.target;
   if (e.key === 'Enter' || e.key === ',' || (e.key === 'Tab' && inp.value.trim())) {
     e.preventDefault();
-    const v = inp.value; inp.value = '';
-    addTag(v);
+    commitTagInput();
   } else if (e.key === 'Backspace' && !inp.value && S.cur.note?.tags?.length) {
     removeTag(S.cur.note.tags.length - 1);
-  } else if (e.key === 'Escape') inp.blur();
+  } else if (e.key === 'Escape') { inp.value = ''; inp.blur(); }
 });
-// picking a suggestion from the list adds it straight away
 $('#tag-input').addEventListener('input', (e) => {
-  if (e.inputType === 'insertReplacementText' || (e.inputType == null && S.rep.tags?.[e.target.value] != null)) {
-    const v = e.target.value; e.target.value = ''; addTag(v);
+  const inp = e.target;
+  // picking a suggestion from the list adds it straight away
+  if (e.inputType === 'insertReplacementText' || (e.inputType == null && S.rep.tags?.[inp.value] != null)) { commitTagInput(); return; }
+  // phone keyboards don't report the comma key, so look for it in the text
+  if (inp.value.includes(',')) {
+    const parts = inp.value.split(',');
+    inp.value = parts.pop();
+    addTag(parts.join(','));
   }
+  $('#tag-add').hidden = !inp.value.trim();
+});
+// "Done" on a phone keyboard, or tapping elsewhere, just leaves the box: keep what was typed
+$('#tag-input').addEventListener('blur', () => { if ($('#tag-input').value.trim()) commitTagInput(); });
+// the Add button: pointerdown keeps the box from losing focus (and committing) first
+$('#tag-add').addEventListener('pointerdown', (e) => e.preventDefault());
+$('#tag-add').addEventListener('click', () => { commitTagInput(); $('#tag-input').focus(); });
+// leaving the app: save a half-typed tag or comment now, and back it up
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden) return;
+  const typed = $('#tag-input')?.value.trim();
+  flushNote();
+  if (typed) await commitTagInput();
+  if (isNative) autoBackup();
 });
 $('#note-tags').addEventListener('click', (e) => {
   const b = e.target.closest('[data-untag]');

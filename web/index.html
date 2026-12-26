@@ -66,8 +66,9 @@
     <div id="notes" class="notes hidden">
       <div class="tag-row">
         <span id="note-tags" class="tags"></span>
-        <input id="tag-input" list="tag-list" placeholder="+ tag" autocomplete="off" aria-label="Add a tag (t)"
+        <input id="tag-input" list="tag-list" placeholder="+ tag" autocomplete="off" enterkeyhint="done" aria-label="Add a tag (t)"
           title="Type a new tag or pick an existing one; Enter adds it (t)">
+        <button type="button" id="tag-add" class="tag-add" hidden>Add</button>
         <datalist id="tag-list"></datalist>
       </div>
       <textarea id="note-comment" rows="3" placeholder="Comment on this move… (m)" aria-label="Comment"></textarea>

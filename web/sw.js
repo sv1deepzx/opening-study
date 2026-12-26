@@ -1,7 +1,7 @@
 // Offline support: keep a copy of the app's files, serve them from the cache, and refresh
 // the cache in the background, so the next visit gets any update. Your data isn't here: it
 // lives in IndexedDB and is never sent anywhere.
-const CACHE = 'opening-study-v5';
+const CACHE = 'opening-study-v6';
 const FILES = [
   './', 'index.html', 'app.js', 'api.js', 'core.js', 'store.js', 'engine.js', 'native.js', 'style.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png',
