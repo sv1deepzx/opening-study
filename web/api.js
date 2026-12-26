@@ -55,6 +55,59 @@ async function attachEvals(tree) {
   return tree;
 }
 
+// where a run went wrong: the first move of each run of missed moves (for the history list)
+function firstMisses(tree, max = 30) {
+  const out = [];
+  (function walk(n, path, parentMissed) {
+    for (const c of n.children) {
+      const p = [...path, c.uci], missed = c.status === 'missing';
+      if (missed && !parentMissed && out.length < max) out.push(p.join(' '));
+      walk(c, p, missed);
+    }
+  })(tree, [], false);
+  return out;
+}
+
+// "… 5.Nc3 Bg7 6.Be3" (or the position's name) for a UCI line, as far as it's in the tree
+function lineLabel(rec, tree, path, plies = 4) {
+  const toks = [];
+  let n = tree;
+  for (const u of path) {
+    const c = n.children.find((x) => x.uci === u);
+    if (!c) return null;
+    n = c;
+    toks.push(c.color === 'w' ? `${c.move_no}.${c.san}` : toks.length ? c.san : `${c.move_no}…${c.san}`);
+  }
+  const name = core.nameText(rec.names?.[core.posKey(n.fen)]);
+  const full = toks.join(' ');
+  return { name, full, short: toks.length <= plies ? full : `… ${toks.slice(-plies).join(' ')}`, move: toks.at(-1) };
+}
+
+// every practice run, newest first, with what was tested in words
+function history(limit = 200) {
+  const out = [];
+  for (const rec of store.list()) {
+    let tree;
+    try { tree = core.annotateFens(treeOf(rec)); } catch { continue; }
+    for (const s of rec.sessions || []) {
+      const old = !('starts' in s);   // from the Python app: {depth, start?}
+      const starts = old ? (s.start?.length ? [s.start] : []) : s.starts;
+      const lines = starts.map((p) => lineLabel(rec, tree, p));
+      out.push({
+        rep_id: rec.id, rep_name: rec.name, at: s.at,
+        correct: s.correct, missing: s.missing, extra: s.extra,
+        starts, x: old ? s.depth : s.x, to_end: !old && s.x == null,
+        lines: lines.map((l) => l && { label: l.name || l.short, full: l.full }),
+        misses: (s.misses || []).map((k) => lineLabel(rec, tree, k.split(' '))).filter(Boolean)
+          .map((l) => ({ move: l.move, full: l.full })),
+        // a line that's no longer in the repertoire, or an old record, can't be replayed exactly
+        replay: !old && lines.every(Boolean),
+      });
+    }
+  }
+  return out.sort((a, b) => b.at - a.at).slice(0, limit);
+}
+
 const check = (cond, msg) => { if (!cond) throw new ApiError(400, msg); };
 const str = (v, min, max) => typeof v === 'string' && v.length >= min && v.length <= max;
 const orient = (v) => v === 'white' || v === 'black';
@@ -71,6 +124,8 @@ const routes = [
     try { core.treeFromPgn(b.pgn); } catch (e) { throw new ApiError(400, e.message); }
     return summary(await store.create(b.name, b.pgn, b.orientation || 'white'));
   }],
+
+  ['GET', /^\/api\/history$/, () => history()],
 
   ['GET', /^\/api\/repertoires\/(\w+)$/, ([id]) => summary(load(id))],
 
@@ -150,7 +205,10 @@ const routes = [
     const result = core.compare(ref, att, { scope });
     const results = {};
     for (const [k, n] of core.walkPaths(result.tree)) if (n.status === 'correct' || n.status === 'missing') results[k] = n.status;
-    core.recordResults(rec, results, { starts: b.starts || [], x: b.x ?? null, correct: result.correct, missing: result.missing, extra: result.extra });
+    core.recordResults(rec, results, {
+      starts: b.starts || [], x: b.x ?? null, correct: result.correct, missing: result.missing, extra: result.extra,
+      misses: firstMisses(result.tree),
+    });
     await store.save(rec);
     result.tree = await attachEvals(core.annotateFens(result.tree));
     result.summary = summary(rec);

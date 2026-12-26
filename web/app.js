@@ -422,6 +422,7 @@ function renderReps() {
   $('#bar').classList.toggle('hidden', !has);
   sel.classList.toggle('hidden', !has);
   $('#btn-settings').classList.toggle('hidden', !has);
+  $('#btn-history').classList.toggle('hidden', !has);
   document.querySelector('header .engine').classList.toggle('hidden', !has);
   if (!has) $('#legend').innerHTML = '';
 }
@@ -965,7 +966,89 @@ function showResult() {
     select(items[Number(b.dataset.i)].node);
   };
   $('#res-again').onclick = () => { $('#dlg-result').close(); startPractice(); };
+  $('#res-prev').textContent = '';
+  previousRun().then((p) => {
+    if (!p) return;
+    const d = pct - pctOf(p);
+    $('#res-prev').textContent = `Last time (${whenText(p.at)}): ${pctOf(p)}%${d > 0 ? ` · up ${d}` : d < 0 ? ` · down ${-d}` : ' · same score'}`;
+  }).catch(() => {});
   $('#dlg-result').showModal();
+}
+
+// ------------------------------------------------------------------ history
+const sameTest = (a, b) => a.rep_id === b.rep_id && a.to_end === b.to_end && (a.to_end || a.x === b.x)
+  && JSON.stringify(a.starts) === JSON.stringify(b.starts);
+const pctOf = (h) => (h.correct + h.missing ? Math.round((100 * h.correct) / (h.correct + h.missing)) : 0);
+function whenText(t) {
+  const d = new Date(t * 1000), today = new Date();
+  const day = d.toDateString() === today.toDateString() ? 'Today'
+    : d.toDateString() === new Date(today - 864e5).toDateString() ? 'Yesterday'
+    : d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+  return `${day}, ${d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+}
+function histWhat(h) {
+  const depth = h.to_end ? 'to the end' : `${h.x} move${h.x > 1 ? 's' : ''}${h.starts.length ? ` after ${h.starts.length > 1 ? 'each' : 'it'}` : ''}`;
+  if (!h.starts.length) return `Whole repertoire · ${h.to_end ? 'to the end' : `moves 1–${h.x}`}`;
+  const lines = h.lines.map((l) => (l ? `<span title="${esc(l.full)}">${esc(l.label)}</span>` : '<i>a line no longer in the repertoire</i>')).join(', ');
+  return `${h.starts.length > 1 ? `${h.starts.length} lines` : 'Line'}: ${lines} · ${depth}`;
+}
+
+let histItems = [];
+async function openHistory() {
+  histItems = await api('/api/history');
+  const scope = S.rep && histItems.some((h) => h.rep_id !== S.rep.id) ? 'rep' : 'all';
+  $('#hist-filter').hidden = !S.rep || !histItems.some((h) => h.rep_id !== S.rep.id);
+  $(`#hist-filter [value=${scope}]`).checked = true;
+  renderHistory();
+  $('#dlg-history').showModal();
+}
+function renderHistory() {
+  const all = $('#hist-filter [value=all]').checked;
+  const items = histItems.filter((h) => all || h.rep_id === S.rep?.id);
+  $('#hist-empty').hidden = items.length > 0;
+  $('#hist-list').hidden = !items.length;
+  $('#hist-list').innerHTML = items.map((h) => {
+    const scored = h.correct + h.missing, pct = pctOf(h);
+    const perfect = h.missing === 0 && h.extra === 0 && h.correct > 0;
+    const misses = h.misses?.length
+      ? `<div class="h-miss">Missed ${h.misses.slice(0, 6).map((m) => `<span class="mv" title="${esc(m.full)}">${esc(m.move)}</span>`).join(', ')}${h.misses.length > 6 ? ` and ${h.misses.length - 6} more` : ''}</div>` : '';
+    return `<li>
+      <div class="h-when">${esc(whenText(h.at))}${all && S.reps.length > 1 ? ` · ${esc(h.rep_name)}` : ''}</div>
+      <div class="h-act">${h.replay ? `<button type="button" data-again="${histItems.indexOf(h)}">Practice again</button>` : ''}</div>
+      <div class="h-what">${histWhat(h)}</div>
+      <div class="h-score"><span class="h-pct ${perfect ? 'perfect' : ''}">${pct}%</span>
+        <span class="res-bar"><span class="ok" style="width:${scored ? (100 * h.correct) / scored : 0}%"></span><span class="miss" style="width:${scored ? (100 * h.missing) / scored : 0}%"></span></span>
+        <span>${h.correct} correct · ${h.missing} missed · ${h.extra} not in rep.</span></div>
+      ${misses}
+    </li>`;
+  }).join('');
+}
+$('#hist-filter').addEventListener('change', renderHistory);
+$('#hist-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-again]');
+  if (b) practiceAgain(histItems[Number(b.dataset.again)]);
+});
+
+// set up the same test as a past run and start it
+async function practiceAgain(h) {
+  const unsaved = S.rep?.id === h.rep_id && S.mode === 'practice' ? S.attempt.children.length
+    : local.get(`os:draft:${h.rep_id}`)?.tree?.length;
+  if (unsaved && !confirm('You have a practice run in progress for this repertoire. Discard it and start this one?')) return;
+  $('#dlg-history').close();
+  local.del(`os:draft:${h.rep_id}`);
+  if (S.rep?.id !== h.rep_id) await openRep(h.rep_id);
+  else if (S.mode !== 'browse') await browse();
+  setToEnd(h.to_end);
+  setStarts(h.starts.filter((p) => pathOf(follow(S.ref, p)).length === p.length));
+  if (!h.to_end) setX(h.x);
+  await startPractice();
+}
+
+// the last run of the same test, for the results popup
+async function previousRun() {
+  const hist = await api('/api/history');
+  const [now, ...rest] = hist.filter((h) => h.rep_id === S.rep.id);
+  return now && rest.find((h) => sameTest(h, now));
 }
 
 async function openRep(id) {
@@ -1237,6 +1320,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'a' && S.mode === 'browse' && S.cur.parent) { toggleStart(pathOf(S.cur)); renderBar(); renderTree(false); }
   else if (e.key === 'Escape') hideMenu();
   else if (e.key === 'v') setEvals(!S.evals);
+  else if (e.key === 'h' && !e.ctrlKey && !e.metaKey && !e.altKey) openHistory();
   else if (e.key === 'n') { e.preventDefault(); editName(); }
   else if (e.key === 't' && S.mode === 'browse' && S.cur.parent) { e.preventDefault(); $('#tag-input').focus(); }
   else if (e.key === 'm' && S.mode === 'browse' && S.cur.parent) { e.preventDefault(); $('#note-comment').focus(); }
@@ -1245,6 +1329,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'C') { if (folds().size) unfoldAll(); else foldAll(); renderTree(true); }
 });
 $('#rep-select').addEventListener('change', (e) => openRep(e.target.value));
+$('#btn-history').addEventListener('click', openHistory);
 
 // new repertoire
 function openNew() { $('#form-new').reset(); $('#new-err').textContent = ''; $('#dlg-new').showModal(); }

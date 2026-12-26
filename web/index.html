@@ -21,6 +21,7 @@
   <div class="brand">Opening Study</div>
   <select id="rep-select" aria-label="Repertoire"></select>
   <button id="btn-new" class="ghost">+ New</button>
+  <button id="btn-history" class="ghost" title="Your recent practice runs, to try one again (h)">History</button>
   <button id="btn-settings" class="ghost">Settings</button>
   <button id="btn-data" class="ghost" title="Export or import your data">Data</button>
   <span class="engine">
@@ -72,7 +73,7 @@
       <textarea id="note-comment" rows="3" placeholder="Comment on this move… (m)" aria-label="Comment"></textarea>
       <span id="note-status" class="muted small"></span>
     </div>
-    <p class="keys muted"><span class="kbd">←</span><span class="kbd">→</span> back / forward · <span class="kbd">↑</span><span class="kbd">↓</span> other moves · <span class="kbd">Del</span> delete · <span class="kbd">f</span> flip · <span class="kbd">s</span> test only this line · <span class="kbd">a</span> add / remove line · right-click for more · <span class="kbd">c</span> collapse / expand · <span class="kbd">e</span> expand entire line · <span class="kbd">⇧C</span> all · <span class="kbd">v</span> evals · <span class="kbd">n</span> name · <span class="kbd">t</span> tag · <span class="kbd">m</span> comment</p>
+    <p class="keys muted"><span class="kbd">←</span><span class="kbd">→</span> back / forward · <span class="kbd">↑</span><span class="kbd">↓</span> other moves · <span class="kbd">Del</span> delete · <span class="kbd">f</span> flip · <span class="kbd">s</span> test only this line · <span class="kbd">a</span> add / remove line · right-click for more · <span class="kbd">c</span> collapse / expand · <span class="kbd">e</span> expand entire line · <span class="kbd">⇧C</span> all · <span class="kbd">v</span> evals · <span class="kbd">h</span> history · <span class="kbd">n</span> name · <span class="kbd">t</span> tag · <span class="kbd">m</span> comment</p>
   </aside>
 </main>
 
@@ -183,6 +184,7 @@
       <div class="c-miss"><b id="res-miss"></b><span>missed</span></div>
       <div class="c-extra"><b id="res-extra"></b><span>not in repertoire</span></div>
     </div>
+    <p class="small muted" id="res-prev"></p>
     <div id="res-list-wrap">
       <p class="small muted" id="res-list-head"></p>
       <ul class="res-list" id="res-list"></ul>
@@ -190,6 +192,21 @@
     <div class="actions">
       <button type="button" id="res-again">Practice again</button>
       <button value="review" class="primary" autofocus>See the tree</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-history">
+  <form method="dialog" id="form-history">
+    <h2>History</h2>
+    <div class="hist-filter" id="hist-filter">
+      <label><input type="radio" name="hist-scope" value="rep" checked> This repertoire</label>
+      <label><input type="radio" name="hist-scope" value="all"> All</label>
+    </div>
+    <p class="muted small" id="hist-empty" hidden>No practice runs yet. Submit one and it shows up here.</p>
+    <ul class="hist-list" id="hist-list"></ul>
+    <div class="actions">
+      <button value="close" class="primary">Close</button>
     </div>
   </form>
 </dialog>
